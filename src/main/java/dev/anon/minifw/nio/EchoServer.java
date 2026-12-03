@@ -1,5 +1,7 @@
 package dev.anon.minifw.nio;
 
+import dev.anon.minifw.http.HttpRequest;
+
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
@@ -60,29 +62,49 @@ public class EchoServer {
         System.out.println("client connected");
     }
 
+    private int findHeadersEnd(ByteBuffer buffer) {
+        for(int i = 0; i <= buffer.limit(); i++) {
+            if(buffer.get(i) == 13 && buffer.get(i+1) == 10 && buffer.get(i+2) == 13 && buffer.get(i+3) == 10) {
+                return i + 4;
+            }
+        }
+        return -1;
+    }
+
     private void read(SelectionKey key) throws IOException {
         SocketChannel client = (SocketChannel) key.channel();
 
         ByteBuffer buffer = (ByteBuffer) key.attachment();
         int bytesRead = client.read(buffer);
 
-        if(bytesRead == -1) {
+        if (bytesRead == -1) {
             client.close();
             return;
         }
 
         buffer.flip();
 
-        if (buffer.hasRemaining() && buffer.get(0) == (byte) 0xFF) {
-            buffer.clear();
+        int end = findHeadersEnd(buffer);
+        if (end == -1) {
+            buffer.compact();
             return;
         }
 
-        String text = StandardCharsets.UTF_8.decode(buffer).toString();
-        String upper = text.toUpperCase();
-        client.write(ByteBuffer.wrap(upper.getBytes(StandardCharsets.UTF_8)));
-        System.out.println(upper);
+        String headers = StandardCharsets.UTF_8.decode(buffer.slice(0, end)).toString();
+        HttpRequest request = HttpRequest.parse(headers);
+        System.out.println(request.getMethod() + " " + request.getPath());
+        System.out.println(request.getHeader("Host"));
 
+        byte[] body = ("Hello from " + request.getPath()).getBytes(StandardCharsets.UTF_8);
+        String responseHeaders = "HTTP/1.1 200 OK\r\n"
+                + "Content-Type: text/plain; charset=utf-8\r\n"
+                + "Content-Length: " + body.length + "\r\n"
+                + "\r\n";
+
+        client.write(ByteBuffer.wrap(responseHeaders.getBytes(StandardCharsets.UTF_8)));
+        client.write(ByteBuffer.wrap(body));
+
+        buffer.position(end);
         buffer.compact();
     }
 
