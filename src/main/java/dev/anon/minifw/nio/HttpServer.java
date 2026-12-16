@@ -52,9 +52,6 @@ public class HttpServer {
                     }
                 }
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-            //todo handle bad client input
         }
     }
 
@@ -64,8 +61,13 @@ public class HttpServer {
         if(client == null) {
             return;
         }
+
+        ByteBuffer inputBuffer = ByteBuffer.allocate(8192);
+        ByteBuffer outputBuffer = ByteBuffer.allocate(8192);
+        ClientConnection clientConnection = new ClientConnection(inputBuffer, outputBuffer);
+
         client.configureBlocking(false);
-        client.register(selector, SelectionKey.OP_READ, ByteBuffer.allocate(8192));
+        client.register(selector, SelectionKey.OP_READ, clientConnection);
         System.out.println("client connected");
     }
 
@@ -81,7 +83,8 @@ public class HttpServer {
     private void read(SelectionKey key) throws IOException {
         SocketChannel client = (SocketChannel) key.channel();
 
-        ByteBuffer buffer = (ByteBuffer) key.attachment();
+        ClientConnection connection = (ClientConnection) key.attachment();
+        ByteBuffer buffer = connection.inputBuffer;
         int bytesRead = client.read(buffer);
 
         if (bytesRead == -1) {
@@ -102,13 +105,16 @@ public class HttpServer {
         System.out.println(request.getMethod() + " " + request.getPath());
         System.out.println(request.getHeader("Host"));
 
-        respond(client, request);
+        respond(key, request);
 
         buffer.position(end);
         buffer.compact();
     }
 
-    private void respond(SocketChannel client, HttpRequest request) throws IOException {
+    private void respond(SelectionKey key, HttpRequest request) throws IOException {
+
+        ClientConnection connection = (ClientConnection) key.attachment();
+
         byte[] body = ("Hello from " + request.getPath()).getBytes(StandardCharsets.UTF_8);
         byte[] responseHeaders = ("HTTP/1.1 200 OK\r\n"
                 + "Content-Type: text/plain; charset=utf-8\r\n"
@@ -121,7 +127,19 @@ public class HttpServer {
         System.arraycopy(body, 0,
                 headerAndBody, responseHeaders.length, body.length);
 
-        client.write(ByteBuffer.wrap(headerAndBody));
+        connection.outputBuffer.put(headerAndBody).flip();
+
+        //client.write(ByteBuffer.wrap(headerAndBody));
+    }
+
+    public class ClientConnection{
+        private ByteBuffer inputBuffer;
+        private ByteBuffer outputBuffer;
+
+        ClientConnection(ByteBuffer inputBuffer, ByteBuffer outputBuffer){
+            this.inputBuffer = inputBuffer;
+            this.outputBuffer = outputBuffer;
+        }
     }
 
     public static void main(String[] args) throws IOException {
