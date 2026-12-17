@@ -36,11 +36,14 @@ public class HttpServer {
                     iterator.remove();
 
                     try{
-                    if (key.isAcceptable()) {
-                        accept(selector, server);
-                    } else if (key.isReadable()) {
-                        read(key);
-                    }
+                        if (key.isAcceptable()) {
+                            accept(selector, server);
+                        } else if (key.isReadable()) {
+                            read(key);
+                        } else if (key.isWritable()) {
+                            write(key);
+                        }
+
                     }catch(IOException e){
                         key.cancel();
                         try{
@@ -95,8 +98,12 @@ public class HttpServer {
         buffer.flip();
 
         int end = findHeadersEnd(buffer);
-        if (end == -1) {
+        if (end == -1 && buffer.remaining() < buffer.capacity()) {
             buffer.compact();
+            return;
+        }
+        if(end == -1 && buffer.remaining() == buffer.capacity()) {
+            client.close();
             return;
         }
 
@@ -129,7 +136,21 @@ public class HttpServer {
 
         connection.outputBuffer.put(headerAndBody).flip();
 
-        //client.write(ByteBuffer.wrap(headerAndBody));
+        key.interestOps(SelectionKey.OP_WRITE);
+    }
+
+    private  void write(SelectionKey key) throws IOException {
+        ClientConnection connection = (ClientConnection) key.attachment();
+        SocketChannel client = (SocketChannel) key.channel();
+
+        client.write(connection.outputBuffer);
+
+        if(connection.outputBuffer.remaining() > 0) {
+            key.interestOps(SelectionKey.OP_WRITE);
+        }else {
+            connection.outputBuffer.clear();
+            key.interestOps(SelectionKey.OP_READ);
+        }
     }
 
     public class ClientConnection{
