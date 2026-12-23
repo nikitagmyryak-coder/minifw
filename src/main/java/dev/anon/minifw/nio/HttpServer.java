@@ -108,11 +108,21 @@ public class HttpServer {
         }
 
         String headers = StandardCharsets.UTF_8.decode(buffer.slice(0, end)).toString();
-        HttpRequest request = HttpRequest.parse(headers);
-        System.out.println(request.getMethod() + " " + request.getPath());
-        System.out.println(request.getHeader("Host"));
+        connection.request = HttpRequest.parse(headers);
 
-        respond(key, request);
+        String contentLength = connection.request.getHeader("Host");
+        int contentLengthInt = 0;
+
+        if(contentLength != null) {
+            contentLengthInt = Integer.parseInt(contentLength);
+        }
+
+        connection.setContentLength(contentLengthInt);
+
+        System.out.println(connection.request.getMethod() + " " + connection.request.getPath());
+        System.out.println(connection.request.getHeader("Host"));
+
+        respond(key, connection.request);
 
         buffer.position(end);
         buffer.compact();
