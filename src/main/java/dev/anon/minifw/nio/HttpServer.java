@@ -153,15 +153,6 @@ public class HttpServer {
         }
     }
 
-    public class ClientConnection{
-        private ByteBuffer inputBuffer;
-        private ByteBuffer outputBuffer;
-
-        ClientConnection(ByteBuffer inputBuffer, ByteBuffer outputBuffer){
-            this.inputBuffer = inputBuffer;
-            this.outputBuffer = outputBuffer;
-        }
-    }
 
     public static void main(String[] args) throws IOException {
         new HttpServer(8080).start();
